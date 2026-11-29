@@ -214,3 +214,74 @@ fn mistyped_issue_subcommand_suggests_close_match() {
     assert_eq!(o.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&o.stderr).contains("similar subcommand exists: 'search'"));
 }
+
+#[test]
+fn state_type_prefix_sends_type_filter_without_name_lookup() {
+    let reply = json!({"data":{"issues":page(json!([]),false,None)}});
+    let s = Server::new(vec![(200, reply.clone()), (200, reply)]);
+    let list = s.run(&["issue", "list", "--state", "type:backlog", "--json"]);
+    assert!(list.status.success(), "{:?}", value(&list));
+    let search = s.run(&[
+        "issue",
+        "search",
+        "signing",
+        "--state",
+        "type:backlog",
+        "--json",
+    ]);
+    assert!(search.status.success(), "{:?}", value(&search));
+    let r = s.requests.lock().unwrap();
+    assert_eq!(r.len(), 2);
+    assert_eq!(
+        r[0]["variables"]["filter"],
+        json!({"state":{"type":{"eq":"backlog"}}})
+    );
+    assert_eq!(
+        r[1]["variables"]["filter"],
+        json!({"searchableContent":{"contains":"signing"},"state":{"type":{"eq":"backlog"}}})
+    );
+}
+
+#[test]
+fn state_type_prefix_with_team_does_not_resolve_a_state_name() {
+    let s = Server::new(vec![
+        (
+            200,
+            json!({"data":{"teams":page(json!([{"id":"t1","key":"ENG","name":"Engineering"}]),false,None)}}),
+        ),
+        (200, json!({"data":{"issues":page(json!([]),false,None)}})),
+    ]);
+    let o = s.run(&[
+        "issue",
+        "list",
+        "--team",
+        "ENG",
+        "--state",
+        "TYPE: Backlog",
+        "--json",
+    ]);
+    assert!(o.status.success(), "{:?}", value(&o));
+    let r = s.requests.lock().unwrap();
+    assert_eq!(r.len(), 2);
+    assert_eq!(
+        r[1]["variables"]["filter"],
+        json!({"team":{"id":{"eq":"t1"}},"state":{"type":{"eq":"backlog"}}})
+    );
+}
+
+#[test]
+fn unknown_or_empty_state_type_prefix_is_rejected_without_network() {
+    let s = Server::new(vec![]);
+    for state in ["type:nope", "type:", "type: "] {
+        let o = s.run(&["issue", "list", "--state", state, "--json"]);
+        assert_eq!(o.status.code(), Some(2), "{state}");
+        let err = value(&o);
+        assert_eq!(err["error"]["code"], "invalid_input");
+        let message = err["error"]["message"].as_str().unwrap();
+        assert!(
+            message.contains("triage") && message.contains("backlog"),
+            "{state}: {message}"
+        );
+    }
+    assert_eq!(s.count(), 0);
+}

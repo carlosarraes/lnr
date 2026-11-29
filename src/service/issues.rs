@@ -91,17 +91,8 @@ impl Service {
             filter["project"] = json!({"id":{"eq":self.resolve("project",&project,None).await?}});
         }
         if let Some(state) = f.state {
-            filter["state"] = if [
-                "triage",
-                "backlog",
-                "unstarted",
-                "started",
-                "completed",
-                "canceled",
-            ]
-            .contains(&state.as_str())
-            {
-                json!({"type":{"eq":state}})
+            filter["state"] = if let Some(kind) = state_type(&state)? {
+                json!({"type":{"eq":kind}})
             } else if super::resolve::is_uuid(&state) {
                 json!({"id":{"eq":state}})
             } else {
@@ -237,6 +228,52 @@ impl Service {
             .ok_or_else(|| AppError::new("not_found", "Issue not found"))?;
         crate::model::flatten_labels(&mut issue);
         crate::model::decode(issue)
+    }
+}
+
+const STATE_TYPES: [&str; 6] = [
+    "triage",
+    "backlog",
+    "unstarted",
+    "started",
+    "completed",
+    "canceled",
+];
+
+fn state_type(state: &str) -> Result<Option<&'static str>> {
+    let Some(kind) = strip_prefix_ci(state, "type:") else {
+        return Ok(STATE_TYPES.iter().copied().find(|&t| t == state));
+    };
+    let kind = kind.trim();
+    if kind.is_empty() {
+        return Err(unknown_state_type(kind));
+    }
+    STATE_TYPES
+        .iter()
+        .copied()
+        .find(|&t| t.eq_ignore_ascii_case(kind))
+        .map(Some)
+        .ok_or_else(|| unknown_state_type(kind))
+}
+
+fn unknown_state_type(kind: &str) -> AppError {
+    let valid = STATE_TYPES.join(", ");
+    if kind.is_empty() {
+        AppError::input(format!("State type must be one of: {valid}"))
+    } else {
+        AppError::input(format!("Unknown state type {kind:?}; valid types: {valid}"))
+    }
+}
+
+fn strip_prefix_ci<'a>(value: &'a str, prefix: &str) -> Option<&'a str> {
+    let bytes = value.as_bytes();
+    let prefix_bytes = prefix.as_bytes();
+    if bytes.len() >= prefix_bytes.len()
+        && bytes[..prefix_bytes.len()].eq_ignore_ascii_case(prefix_bytes)
+    {
+        Some(&value[prefix_bytes.len()..])
+    } else {
+        None
     }
 }
 
