@@ -268,6 +268,10 @@ pub enum IssueCommand {
         title: String,
         #[command(flatten)]
         fields: WriteFields,
+        /// Print only these comma-separated fields as `key: value` lines (bare value for one
+        /// field); dotted paths such as state.name,assignee.name are allowed
+        #[arg(long, value_delimiter = ',')]
+        field: Vec<String>,
     },
     /// Update specified fields of an issue; omitted fields stay unchanged
     Update {
@@ -278,6 +282,10 @@ pub enum IssueCommand {
         title: Option<String>,
         #[command(flatten)]
         fields: WriteFields,
+        /// Print only these comma-separated fields as `key: value` lines (bare value for one
+        /// field); dotted paths such as state.name,assignee.name are allowed
+        #[arg(long, value_delimiter = ',')]
+        field: Vec<String>,
     },
     /// Read, add, edit, or delete issue comments
     Comment {

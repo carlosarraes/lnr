@@ -1,10 +1,10 @@
-//! Human and grep-friendly renderings of `issue view`.
+//! Human and grep-friendly renderings of issue output.
 use crate::error::{AppError, Result};
 use serde_json::{Map, Value};
 
-/// Top-level keys of the `issue view` output, taken from its JSON schema.
-pub fn issue_view_fields() -> Vec<String> {
-    let schema = schemars::schema_for!(crate::model::IssueView);
+/// Top-level keys of an output model, taken from its JSON schema.
+pub fn schema_fields<T: schemars::JsonSchema>() -> Vec<String> {
+    let schema = schemars::schema_for!(T);
     let mut keys: Vec<String> = schema
         .get("properties")
         .and_then(Value::as_object)
@@ -14,8 +14,7 @@ pub fn issue_view_fields() -> Vec<String> {
     keys
 }
 
-pub fn validate_fields(fields: &[String]) -> Result<()> {
-    let valid = issue_view_fields();
+pub fn validate_fields(fields: &[String], valid: &[String]) -> Result<()> {
     let unknown: Vec<&str> = fields
         .iter()
         .map(|f| f.split('.').next().unwrap_or_default())

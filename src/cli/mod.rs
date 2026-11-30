@@ -63,19 +63,29 @@ pub async fn run() -> i32 {
         return write_stdout(&Cli::command().render_help().to_string());
     }
     let explicit_json = cli.json || matches!(cli.output, Some(args::Output::Json));
-    let view_fields = match &cli.command {
+    let (selection, is_view) = match &cli.command {
         Some(args::Command::Issue {
             command: args::IssueCommand::View { field, .. },
-        }) => Some(field.clone()),
-        _ => None,
+        }) => (Some(field.clone()), true),
+        Some(args::Command::Issue {
+            command:
+                args::IssueCommand::Create { field, .. } | args::IssueCommand::Update { field, .. },
+        }) => (Some(field.clone()), false),
+        _ => (None, false),
     };
-    let fields = view_fields.as_deref().filter(|f| !f.is_empty());
+    let fields = selection.as_deref().filter(|f| !f.is_empty());
     // Field selection is for grep: plain stdout and plain stderr unless JSON is explicit.
     let json_mode = json_mode && (explicit_json || fields.is_none());
-    if let Some(fields) = fields
-        && let Err(e) = render::validate_fields(fields)
-    {
-        return render_error(e, json_mode);
+    if let Some(fields) = fields {
+        // Create/update return the `issue` model; only view adds comments and relations.
+        let valid = if is_view {
+            render::schema_fields::<crate::model::IssueView>()
+        } else {
+            render::schema_fields::<crate::model::Issue>()
+        };
+        if let Err(e) = render::validate_fields(fields, &valid) {
+            return render_error(e, json_mode);
+        }
     }
     match dispatch(cli).await {
         Ok(value) => {
@@ -87,7 +97,7 @@ pub async fn run() -> i32 {
                 } else {
                     render::fields_text(&value.data, fields)
                 }
-            } else if view_fields.is_some() && !json_mode {
+            } else if is_view && !json_mode {
                 render::issue_text(&value.data)
             } else if json_mode {
                 serde_json::to_string(

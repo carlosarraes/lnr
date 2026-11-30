@@ -229,6 +229,7 @@ async fn run(
                     team,
                     title,
                     fields,
+                    ..
                 },
         } => service
             .create_issue(&team, title, write_fields(fields, None)?)
@@ -240,6 +241,7 @@ async fn run(
                     reference,
                     title,
                     fields,
+                    ..
                 },
         } => service
             .update_issue(&reference, write_fields(fields, title)?)

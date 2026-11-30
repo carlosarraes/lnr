@@ -137,3 +137,110 @@ fn inline_description_conflicts_with_file_and_clear() {
     }
     assert_eq!(s.count(), 0);
 }
+
+const TEAM: &str = "00000000-0000-0000-0000-000000000001";
+
+fn created() -> serde_json::Value {
+    json!({"data":{"issueCreate":{"success":true,"issue":{"id":"i","identifier":"ENG-1","url":"https://linear.app/x/issue/ENG-1"}}}})
+}
+
+#[test]
+fn create_field_prints_the_bare_identifier() {
+    let s = Server::new(vec![(200, created())]);
+    let o = s.run(&[
+        "issue",
+        "create",
+        "--team",
+        TEAM,
+        "--title",
+        "Fix",
+        "--field",
+        "identifier",
+    ]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(String::from_utf8_lossy(&o.stdout), "ENG-1\n");
+    assert_eq!(s.count(), 1);
+}
+
+#[test]
+fn create_multiple_fields_print_key_value_lines() {
+    let s = Server::new(vec![(200, created())]);
+    let o = s.run(&[
+        "issue",
+        "create",
+        "--team",
+        TEAM,
+        "--title",
+        "Fix",
+        "--field",
+        "identifier,url",
+    ]);
+    assert!(o.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&o.stdout),
+        "identifier: ENG-1\nurl: https://linear.app/x/issue/ENG-1\n"
+    );
+}
+
+#[test]
+fn create_field_with_explicit_json_returns_selected_values_in_the_envelope() {
+    let s = Server::new(vec![(200, created())]);
+    let o = s.run(&[
+        "issue",
+        "create",
+        "--team",
+        TEAM,
+        "--title",
+        "Fix",
+        "--field",
+        "identifier",
+        "--json",
+    ]);
+    assert!(o.status.success());
+    let v = value(&o);
+    assert_eq!(v["schema_version"], 1);
+    assert_eq!(v["data"], json!({"identifier":"ENG-1"}));
+}
+
+#[test]
+fn create_unknown_field_fails_before_any_request() {
+    let s = Server::new(vec![]);
+    for field in ["nope", "comments"] {
+        let o = s.run(&[
+            "issue", "create", "--team", TEAM, "--title", "Fix", "--field", field,
+        ]);
+        assert_eq!(o.status.code(), Some(2));
+        let stderr = String::from_utf8_lossy(&o.stderr);
+        assert!(stderr.starts_with("invalid_input: "), "{stderr}");
+        assert!(
+            stderr.contains(&format!("Unknown field {field}")),
+            "{stderr}"
+        );
+        assert!(stderr.contains("Valid fields:") && stderr.contains("identifier"));
+        assert!(o.stdout.is_empty());
+    }
+    assert_eq!(s.count(), 0);
+}
+
+#[test]
+fn update_field_prints_the_bare_identifier() {
+    let s = Server::new(vec![(
+        200,
+        json!({"data":{"issueUpdate":{"success":true,"issue":{"id":"i","identifier":"ENG-1"}}}}),
+    )]);
+    let o = s.run(&[
+        "issue",
+        "update",
+        "ENG-1",
+        "--title",
+        "Fix",
+        "--field",
+        "identifier",
+    ]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(String::from_utf8_lossy(&o.stdout), "ENG-1\n");
+    let o = Server::new(vec![]).run(&[
+        "issue", "update", "ENG-1", "--title", "Fix", "--field", "nope",
+    ]);
+    assert_eq!(o.status.code(), Some(2));
+}

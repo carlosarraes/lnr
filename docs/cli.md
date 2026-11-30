@@ -192,6 +192,7 @@ relations. `--all` finishes both directions independently.
 ```sh
 lnr issue create --team ENG --title 'Fix timeout' --description-file issue.md
 lnr issue create --team ENG --title 'Fix timeout' --description 'Handle slow responses'
+lnr issue create --team ENG --title 'Fix timeout' --field identifier   # prints: ENG-1
 lnr issue update ENG-123 --title 'Handle slow responses' --priority 2
 lnr issue update ENG-123 --clear-project --unassign
 lnr issue update ENG-123 --labels Bug,Backend
@@ -210,6 +211,11 @@ Omitted fields stay unchanged. Clear nullable values explicitly with
 `--unassign`. Set/clear conflicts fail locally. Labels replace the issue's label
 set. Priority accepts 0 through 4. Empty updates and empty comments are errors.
 `--blocks` means the source issue blocks the target.
+
+`issue create` and `issue update` accept `--field` with the same contract as
+`issue view`: one field prints the bare value, several print `key: value` lines,
+and an explicit `--json` puts the selected paths in `data`. Fields are checked
+against the issue shape they return (no `comments` or `relations`).
 
 `--description TEXT` works on create and update; it conflicts with
 `--description-file` and `--clear-description`. Comment add and edit require
