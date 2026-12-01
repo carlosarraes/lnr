@@ -17,11 +17,12 @@ lnr project list --mine --json
 ```
 
 Alternatively, provide `LINEAR_API_KEY` through your shell's secret management.
-Do not combine that variable with `--workspace`. Import reads the existing
-schpet Linear CLI credentials. On macOS, credentials are stored in
-`~/.config/lnr/credentials.json` with mode `0600`, inside a `0700` directory.
-This works in SSH and agent shells without Keychain prompts. Linux defaults to
-Secret Service. Secrets never appear in command output.
+`--workspace SLUG` selects a stored workspace even when that variable is set.
+Import reads the existing schpet Linear CLI credentials. On macOS, credentials
+are stored in `~/.config/lnr/credentials.json` with mode `0600`, inside a `0700`
+directory. This works in SSH and agent shells without Keychain prompts. Linux
+uses that file when it already exists and otherwise defaults to Secret Service.
+Secrets never appear in command output.
 
 Run `lnr` (or `lnr --workspace SLUG`) in a terminal to open the read-only Ratatui
 project overview. It shows project progress with details below the selected row.
@@ -128,7 +129,13 @@ checks, independent review, and repeatable measurements.
 
 `lnr auth status` lists configured and importable workspaces without requiring
 keychain access. `lnr auth default mondrio` sets the default. A single configured
-workspace is selected automatically; `--workspace` overrides the default.
+workspace is selected automatically; `--workspace` overrides the default and
+`LINEAR_API_KEY`. Without `--workspace`, issue keys such as `MON-123` and
+`--team MON` select the configured workspace (or environment key) that owns the
+team. Team keys are cached in `${XDG_CACHE_HOME:-~/.cache}/lnr/teams.json`
+(no secrets) and refreshed by probing on a miss, `lnr team list`, and
+`lnr auth status --check`. A team key owned by two workspaces, or keys from two
+workspaces in one command, exit 2 and ask for `--workspace`.
 `lnr auth status --workspace mondrio` verifies a stored credential with Linear.
 `lnr auth status --check` verifies the active credential, including an environment key.
 

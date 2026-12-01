@@ -270,9 +270,9 @@ pub async fn login(
     if client_id.trim().is_empty() {
         return Err(AppError::input("OAuth client ID must not be empty"));
     }
-    if std::env::var_os("LINEAR_API_KEY").is_some() {
+    if workspace.is_none() && std::env::var_os("LINEAR_API_KEY").is_some() {
         return Err(AppError::input(
-            "Unset LINEAR_API_KEY before OAuth login so subsequent commands use the stored OAuth session",
+            "Pass --workspace SLUG or unset LINEAR_API_KEY before OAuth login so subsequent commands can select the stored OAuth session",
         ));
     }
     let listener=tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST,port)).await.map_err(|_|AppError::new("configuration",format!("Cannot bind OAuth callback port {port}; close the other login process or choose a registered --port")))?;

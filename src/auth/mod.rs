@@ -57,12 +57,9 @@ pub fn config_root() -> Result<PathBuf> {
         .ok_or_else(|| AppError::new("configuration", "Set HOME or XDG_CONFIG_HOME"))
 }
 pub async fn resolve(workspace: Option<&str>) -> Result<Credential> {
-    if let Ok(key) = std::env::var("LINEAR_API_KEY") {
-        if workspace.is_some() {
-            return Err(AppError::input(
-                "--workspace conflicts with LINEAR_API_KEY; unset the variable to select stored credentials",
-            ));
-        }
+    if workspace.is_none()
+        && let Ok(key) = std::env::var("LINEAR_API_KEY")
+    {
         return Credential::new(key);
     }
     let config = load_config()?;
@@ -95,7 +92,7 @@ pub async fn resolve(workspace: Option<&str>) -> Result<Credential> {
 }
 /// Describe where the active credential comes from without exposing it.
 pub fn credential_source(workspace: Option<&str>) -> String {
-    if std::env::var_os("LINEAR_API_KEY").is_some() {
+    if workspace.is_none() && std::env::var_os("LINEAR_API_KEY").is_some() {
         return "LINEAR_API_KEY environment variable".into();
     }
     let path = config_root()
@@ -158,7 +155,7 @@ pub fn inventory() -> Result<serde_json::Value> {
     Ok(
         serde_json::json!({"default_workspace":config.effective_default(),"workspaces":config.workspaces,"import_default":default,"importable_workspaces":workspaces,"credential_store":store::backend()?,
             "active_credential_source":active_credential_source,
-            "workspace_hint":"Run lnr auth status --check to verify the active API workspace. To select stored credentials, unset LINEAR_API_KEY if set and use --workspace SLUG."}),
+            "workspace_hint":"Run lnr auth status --check to verify the active API workspace. Select a stored workspace with --workspace SLUG; it takes precedence over LINEAR_API_KEY. Issue keys such as TEAM-123 and --team KEY select the workspace that owns the team."}),
     )
 }
 pub fn entry(service: &str, ws: &str) -> Result<keyring::Entry> {
@@ -183,6 +180,7 @@ pub enum AuthResponse {
 }
 
 pub mod oauth;
+pub mod route;
 pub mod store;
 
 // Serialize keyring/config updates and token rotation across agent processes.

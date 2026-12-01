@@ -99,6 +99,7 @@ fn stored_credential_source_names_the_config_file() {
             .args(args)
             .env_remove("LINEAR_API_KEY")
             .env("XDG_CONFIG_HOME", d.path())
+            .env("XDG_CACHE_HOME", d.path().join("cache"))
             .env("LNR_CREDENTIAL_STORE", "file")
             .env("LNR_API_URL", &s.url)
             .stdin(std::process::Stdio::null())

@@ -48,15 +48,28 @@ lnr auth status --workspace YOUR_WORKSPACE
 Import validates the key's organization before storing it. A different existing
 lnr key requires `--replace`. Configuration follows `XDG_CONFIG_HOME`, falling
 back to `~/.config`. macOS stores secrets in `lnr/credentials.json` with mode
-`0600` in a `0700` directory, independent of TTY and Keychain state. Linux defaults
-to persistent Secret Service. `LNR_CREDENTIAL_STORE=file|keyring` overrides the
+`0600` in a `0700` directory, independent of TTY and Keychain state. Linux uses
+that file when it already exists as a regular file and otherwise defaults to
+persistent Secret Service. `LNR_CREDENTIAL_STORE=file|keyring` overrides the
 backend for import, login, reads, and refresh. `auth status` reports the active store.
 Existing Mac installs must re-run `auth import-linear --workspace SLUG` once to
 populate the file store. Writes are atomic and serialized across agent processes.
 Linux imports of
 upstream keyring credentials require `secret-tool`, matching upstream storage. On headless systems without an
-available keyring, provide `LINEAR_API_KEY`. An explicit `--workspace` conflicts
-with the environment key, preventing accidental cross-workspace actions.
+available keyring, provide `LINEAR_API_KEY`. An explicit `--workspace` selects
+that stored credential and ignores the environment key.
+
+Without `--workspace`, issue identifiers (`MON-123`, case-insensitive) and
+key-like `--team` values pick the credential whose workspace owns that team key.
+Candidates are every configured workspace plus `LINEAR_API_KEY` when set; with
+fewer than two, nothing changes. Team keys per workspace url key are cached in
+`${XDG_CACHE_HOME:-~/.cache}/lnr/teams.json`, which never holds credentials. A
+cache miss probes each candidate's team list once and refreshes the cache;
+`team list` and `auth status --check` also refresh it. When the environment key
+and a stored workspace are the same organization, the environment key is kept.
+A team key owned by two workspaces, or identifiers from two workspaces in one
+command, exit 2 and ask for `--workspace SLUG`. UUIDs and commands without
+identifiers or `--team` use the default credential.
 
 OAuth login uses PKCE and a loopback callback, requests `read,write` as the user,
 and stores rotating tokens in the selected credential store. It refreshes within five minutes of
@@ -73,8 +86,8 @@ inventory (`default_workspace`, `workspaces`, `import_default`,
 `workspace_hint`). With `--workspace`, it verifies that credential against
 Linear. Use `auth status --check` to verify the active credential, including
 `LINEAR_API_KEY` when set. Plain inventory reports whether that variable is set,
-without reading its value or validating it. An environment key takes precedence
-over the stored default, even when no workspaces are configured locally. The first
+without reading its value or validating it. Unless `--workspace` or an issue key
+selects a stored workspace, an environment key takes precedence over the stored default, even when no workspaces are configured locally. The first
 import/login becomes the default, and a sole configured workspace is selected
 even if older configuration has no default. `auth default SLUG` changes it.
 
@@ -134,8 +147,7 @@ Projects also accept case-insensitive exact names, unique name prefixes, and
 slugs from project URLs. Exact matches take precedence over prefixes. Resolution
 reads all project pages before deciding whether a match is unique. Missing or
 ambiguous matches report up to ten candidate names and UUIDs, plus the workspace
-returned by the API. To use another workspace, unset `LINEAR_API_KEY` if set and
-select `--workspace SLUG`.
+returned by the API. To use another workspace, select `--workspace SLUG`.
 
 `project list --mine` includes projects you lead, belong to, or have assigned
 issues in. `--involvement lead,member` chooses specific criteria. The OR filter

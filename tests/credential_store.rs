@@ -8,6 +8,7 @@ fn run(server: &Server, config: &std::path::Path, args: &[&str]) -> std::process
         .args(args)
         .env_remove("LINEAR_API_KEY")
         .env("XDG_CONFIG_HOME", config)
+        .env("XDG_CACHE_HOME", config.join("cache"))
         .env("LNR_CREDENTIAL_STORE", "file")
         .env("LNR_API_URL", &server.url)
         .stdin(std::process::Stdio::null())

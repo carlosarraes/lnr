@@ -139,7 +139,7 @@ pub fn description_gates(text: &str) -> Vec<String> {
     gates
 }
 
-fn identifier(s: &str) -> Option<String> {
+pub(crate) fn identifier(s: &str) -> Option<String> {
     let key = s.bytes().take_while(u8::is_ascii_alphanumeric).count();
     if key == 0 || !s.as_bytes()[0].is_ascii_alphabetic() {
         return None;

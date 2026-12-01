@@ -5,6 +5,7 @@ fn run(config: &std::path::Path, args: &[&str]) -> std::process::Output {
         .args(args)
         .env_remove("LINEAR_API_KEY")
         .env("XDG_CONFIG_HOME", config)
+        .env("XDG_CACHE_HOME", config.join("cache"))
         .output()
         .unwrap()
 }
@@ -110,6 +111,7 @@ fn inventory_ignores_environment_credentials_even_when_empty() {
             .args(["auth", "status"])
             .env("LINEAR_API_KEY", key)
             .env("XDG_CONFIG_HOME", d.path())
+            .env("XDG_CACHE_HOME", d.path().join("cache"))
             .output()
             .unwrap();
         assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stdout));

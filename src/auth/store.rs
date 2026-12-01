@@ -7,7 +7,7 @@ pub fn backend() -> Result<&'static str> {
     match std::env::var("LNR_CREDENTIAL_STORE").as_deref() {
         Ok("file") => Ok("file"),
         Ok("keyring") => Ok("keyring"),
-        Err(std::env::VarError::NotPresent) => Ok(if cfg!(target_os = "macos") {
+        Err(std::env::VarError::NotPresent) => Ok(if cfg!(target_os = "macos") || file_exists() {
             "file"
         } else {
             "keyring"
@@ -16,6 +16,16 @@ pub fn backend() -> Result<&'static str> {
             "LNR_CREDENTIAL_STORE must be file or keyring",
         )),
     }
+}
+
+fn file_exists() -> bool {
+    config_root()
+        .and_then(|root| {
+            Ok(std::fs::symlink_metadata(
+                root.join("lnr/credentials.json"),
+            )?)
+        })
+        .is_ok_and(|meta| meta.is_file())
 }
 
 pub fn private_dir() -> Result<PathBuf> {

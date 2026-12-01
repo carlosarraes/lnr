@@ -70,17 +70,142 @@ pub async fn dispatch(cli: Cli) -> crate::error::Result<crate::service::page::Re
     {
         return crate::auth::inventory().map(crate::service::page::Reply::data);
     }
+    let workspace = match cli.workspace {
+        Some(ws) => Some(ws),
+        None => {
+            let prefixes = cli.command.as_ref().map(team_prefixes).unwrap_or_default();
+            crate::auth::route::workspace_for(&prefixes).await?
+        }
+    };
     let service = crate::service::Service::new(crate::api::ApiClient::new(
-        crate::auth::resolve(cli.workspace.as_deref()).await?,
+        crate::auth::resolve(workspace.as_deref()).await?,
     )?);
-    let source = crate::auth::credential_source(cli.workspace.as_deref());
+    let source = crate::auth::credential_source(workspace.as_deref());
     let reference = cli.command.as_ref().and_then(issue_reference);
-    match run(&service, cli.command.unwrap()).await {
+    let command = cli.command.unwrap();
+    let refresh = match &command {
+        Command::Team {
+            command: args::CatalogCommand::List { .. },
+        } => Some(true),
+        Command::Auth {
+            command: AuthCommand::Status { .. },
+        } => Some(false),
+        _ => None,
+    };
+    let result = run(&service, command).await;
+    if let (Some(teams), Ok(reply)) = (refresh, &result) {
+        remember_teams(workspace.as_deref(), &reply.data, teams);
+    }
+    match result {
         Err(e) if e.code == "not_found" && e.details.get("workspace").is_none() => {
             Err(explain_not_found(&service, e, &source, reference.as_deref()).await)
         }
         other => other,
     }
+}
+
+/// Keep the local team-key cache current after a successful team list or status check.
+fn remember_teams(workspace: Option<&str>, data: &serde_json::Value, teams: bool) {
+    let env = workspace.is_none() && std::env::var_os("LINEAR_API_KEY").is_some();
+    if teams {
+        let Some(url_key) = crate::auth::route::workspace_of(workspace) else {
+            return;
+        };
+        let keys = data
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|t| t["key"].as_str().map(str::to_owned))
+            .collect();
+        crate::auth::route::remember(&url_key, Some(keys), false);
+    } else if env && let Some(url_key) = data["organization"]["url_key"].as_str() {
+        crate::auth::route::remember(url_key, None, true);
+    }
+}
+
+/// Team keys named by issue identifiers (`TEAM-123`) and key-like `--team` values.
+fn team_prefixes(command: &args::Command) -> Vec<String> {
+    use args::{CommentCommand, IssueCommand, ProjectCommand, RelationCommand, StateCommand};
+    let mut issues: Vec<&str> = vec![];
+    let mut teams: Vec<&str> = vec![];
+    match command {
+        args::Command::Issue { command } => match command {
+            IssueCommand::List { filter, .. }
+            | IssueCommand::Search { filter, .. }
+            | IssueCommand::Ready { filter, .. } => teams.extend(filter.team.as_deref()),
+            IssueCommand::View { reference, .. }
+            | IssueCommand::Context { reference, .. }
+            | IssueCommand::Comments { reference, .. }
+            | IssueCommand::Comment {
+                command:
+                    CommentCommand::List { reference, .. } | CommentCommand::Add { reference, .. },
+            }
+            | IssueCommand::Relation {
+                command: RelationCommand::List { reference, .. },
+            } => issues.push(reference),
+            IssueCommand::Create { team, fields, .. } => {
+                teams.push(team);
+                issues.extend(fields.parent.as_deref());
+            }
+            IssueCommand::Update {
+                reference, fields, ..
+            } => {
+                issues.push(reference);
+                issues.extend(fields.parent.as_deref());
+            }
+            IssueCommand::Relation {
+                command:
+                    RelationCommand::Add {
+                        reference,
+                        blocks,
+                        related,
+                        duplicate_of,
+                    },
+            } => {
+                issues.push(reference);
+                issues.extend(
+                    [blocks, related, duplicate_of]
+                        .into_iter()
+                        .flatten()
+                        .map(String::as_str),
+                );
+            }
+            IssueCommand::Comment { .. } | IssueCommand::Relation { .. } => {}
+        },
+        args::Command::Project { command } => match command {
+            ProjectCommand::List { team, .. } => teams.extend(team.as_deref()),
+            ProjectCommand::Issues { filter, .. } => teams.extend(filter.team.as_deref()),
+            ProjectCommand::View { .. } => {}
+        },
+        args::Command::State {
+            command: StateCommand::List { team, .. },
+        } => teams.push(team),
+        args::Command::Label {
+            command: args::CatalogCommand::List { team, .. },
+        } => teams.extend(team.as_deref()),
+        _ => {}
+    }
+    let mut prefixes: Vec<String> = issues
+        .into_iter()
+        .filter_map(|r| {
+            crate::service::ready::identifier(r)
+                .filter(|id| id.len() == r.len())
+                .and_then(|id| id.split_once('-').map(|(key, _)| key.to_owned()))
+        })
+        .chain(
+            teams
+                .into_iter()
+                .filter(|t| {
+                    t.len() <= 7
+                        && t.starts_with(|c: char| c.is_ascii_alphabetic())
+                        && t.chars().all(|c| c.is_ascii_alphanumeric())
+                })
+                .map(str::to_ascii_uppercase),
+        )
+        .collect();
+    prefixes.sort();
+    prefixes.dedup();
+    prefixes
 }
 
 fn issue_reference(command: &args::Command) -> Option<String> {

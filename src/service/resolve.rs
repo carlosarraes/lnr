@@ -78,7 +78,8 @@ impl Service {
         Ok(id)
     }
 
-    async fn resolve_team(&self, reference: &str) -> Result<String> {
+    /// Every team in the credential's workspace, with the organization url key.
+    pub(crate) async fn all_teams(&self) -> Result<(Option<String>, Vec<serde_json::Value>)> {
         let mut pages = Pages::new(None);
         let mut workspace = None;
         loop {
@@ -90,9 +91,13 @@ impl Service {
             }
             pages.ingest(&data["teams"])?;
             if !pages.has_more() {
-                break;
+                return Ok((workspace, pages.items));
             }
         }
+    }
+
+    async fn resolve_team(&self, reference: &str) -> Result<String> {
+        let (workspace, teams) = self.all_teams().await?;
         let needle = reference.to_lowercase();
         let lower = |team: &serde_json::Value, field: &str| {
             team[field]
@@ -100,21 +105,15 @@ impl Service {
                 .map(str::to_lowercase)
                 .unwrap_or_default()
         };
-        let mut matches: Vec<_> = pages
-            .items
-            .iter()
-            .filter(|t| lower(t, "key") == needle)
-            .collect();
+        let mut matches: Vec<_> = teams.iter().filter(|t| lower(t, "key") == needle).collect();
         if matches.is_empty() {
-            matches = pages
-                .items
+            matches = teams
                 .iter()
                 .filter(|t| lower(t, "name") == needle)
                 .collect();
         }
         if matches.is_empty() {
-            matches = pages
-                .items
+            matches = teams
                 .iter()
                 .filter(|t| {
                     let name = lower(t, "name");
@@ -132,14 +131,14 @@ impl Service {
                 .ok_or_else(|| AppError::new("api", "Team reference has no id"));
         }
         let missing = matches.is_empty();
-        if missing && pages.items.is_empty() {
+        if missing && teams.is_empty() {
             return Err(AppError::new(
                 "not_found",
                 format!("No team matches {reference}"),
             ));
         }
         let mut candidates = if missing {
-            pages.items.iter().collect::<Vec<_>>()
+            teams.iter().collect::<Vec<_>>()
         } else {
             matches
         };
@@ -253,7 +252,7 @@ impl Service {
         let mut error = AppError::new(
             if missing { "not_found" } else { "ambiguous" },
             format!(
-                "{problem} {reference:?} in workspace {workspace}. Candidates (up to 10): {names}. Use an exact project name or UUID. To choose another workspace, use --workspace SLUG; unset LINEAR_API_KEY first if set. Run lnr auth status to list workspaces."
+                "{problem} {reference:?} in workspace {workspace}. Candidates (up to 10): {names}. Use an exact project name or UUID. To choose another workspace, use --workspace SLUG; it takes precedence over LINEAR_API_KEY. Run lnr auth status to list workspaces."
             ),
         );
         error.details = Box::new(json!({"workspace":workspace,"candidates":candidates}));

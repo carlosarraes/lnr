@@ -155,6 +155,7 @@ fn linux_import_reads_upstream_secret_service_attributes() {
         .args(["auth", "import-linear", "--workspace", "test", "--json"])
         .env_remove("LINEAR_API_KEY")
         .env("XDG_CONFIG_HOME", dir.path())
+        .env("XDG_CACHE_HOME", dir.path().join("cache"))
         .env("LNR_API_URL", &s.url)
         .env(
             "PATH",

@@ -7,12 +7,25 @@ fn missing_credentials() {
     assert_eq!(o.status.code(), Some(3));
     assert_eq!(s.count(), 0);
 }
+#[cfg(unix)]
 #[test]
-fn explicit_workspace_conflicts_with_environment() {
-    let s = Server::new(vec![]);
-    let o = s.run(&["--workspace", "other", "auth", "status"]);
-    assert_eq!(o.status.code(), Some(2));
-    assert_eq!(s.count(), 0);
+fn explicit_workspace_uses_stored_credential_over_environment() {
+    let d = tempfile::tempdir().unwrap();
+    stored_workspaces(d.path(), &[("mondrio", "mondrio-test-key")]);
+    let s = Server::new(vec![(
+        200,
+        serde_json::json!({"data":{"viewer":{"id":"u"},"organization":{"id":"o","name":"Mondrio","urlKey":"mondrio"}}}),
+    )]);
+    let o = run_in(
+        &s,
+        d.path(),
+        &["--workspace", "mondrio", "auth", "status", "--check"],
+        true,
+        Some("file"),
+    );
+    assert!(o.status.success(), "{:?}", value(&o));
+    assert_eq!(value(&o)["data"]["organization"]["url_key"], "mondrio");
+    assert_eq!(*s.authorizations.lock().unwrap(), ["mondrio-test-key"]);
 }
 #[test]
 fn import_requires_explicit_workspace() {

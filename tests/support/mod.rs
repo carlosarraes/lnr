@@ -14,6 +14,7 @@ use std::{
 pub struct Server {
     pub url: String,
     pub requests: Arc<Mutex<Vec<Value>>>,
+    pub authorizations: Arc<Mutex<Vec<String>>>,
     stop: Arc<AtomicBool>,
     handle: Option<thread::JoinHandle<()>>,
 }
@@ -38,6 +39,8 @@ impl Server {
         let requests = Arc::new(Mutex::new(vec![]));
         let stop = Arc::new(AtomicBool::new(false));
         let r = requests.clone();
+        let authorizations = Arc::new(Mutex::new(vec![]));
+        let a = authorizations.clone();
         let s = stop.clone();
         let handle = thread::spawn(move || {
             let mut replies = replies.into_iter();
@@ -66,6 +69,14 @@ impl Server {
                     }
                 };
                 let headers = String::from_utf8_lossy(&bytes[..split]);
+                let authorization = headers
+                    .lines()
+                    .find_map(|l| {
+                        l.split_once(':')
+                            .filter(|(k, _)| k.eq_ignore_ascii_case("authorization"))
+                            .map(|(_, v)| v.trim().to_owned())
+                    })
+                    .unwrap_or_default();
                 let len = headers
                     .lines()
                     .find_map(|l| {
@@ -81,6 +92,7 @@ impl Server {
                     }
                     bytes.extend_from_slice(&buf[..n]);
                 }
+                a.lock().unwrap().push(authorization);
                 r.lock()
                     .unwrap()
                     .push(serde_json::from_slice(&bytes[split..]).unwrap());
@@ -106,6 +118,7 @@ impl Server {
         Self {
             url,
             requests,
+            authorizations,
             stop,
             handle: Some(handle),
         }
@@ -119,6 +132,7 @@ impl Server {
         c.args(args)
             .env_remove("LINEAR_API_KEY")
             .env("XDG_CONFIG_HOME", dir.path())
+            .env("XDG_CACHE_HOME", dir.path().join("cache"))
             .env("LNR_API_URL", &self.url)
             .env("NO_PROXY", "127.0.0.1")
             .stdout(Stdio::piped())
@@ -161,4 +175,57 @@ pub fn value(o: &Output) -> Value {
 }
 pub fn page(nodes: Value, more: bool, cursor: Option<&str>) -> Value {
     serde_json::json!({"nodes":nodes,"pageInfo":{"hasNextPage":more,"endCursor":cursor}})
+}
+/// Write a file-store config with the given (slug, key) workspaces; the first is the default.
+#[cfg(unix)]
+pub fn stored_workspaces(config: &std::path::Path, workspaces: &[(&str, &str)]) {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = config.join("lnr");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let slugs: Vec<_> = workspaces
+        .iter()
+        .map(|(slug, _)| format!("{slug:?}"))
+        .collect();
+    std::fs::write(
+        dir.join("config.toml"),
+        format!(
+            "default = {:?}\nworkspaces = [{}]\n",
+            workspaces[0].0,
+            slugs.join(", ")
+        ),
+    )
+    .unwrap();
+    let keys: serde_json::Map<_, _> = workspaces
+        .iter()
+        .map(|(slug, key)| (slug.to_string(), Value::from(*key)))
+        .collect();
+    let path = dir.join("credentials.json");
+    std::fs::write(&path, Value::Object(keys).to_string()).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+}
+/// Run against a config directory; `store` sets LNR_CREDENTIAL_STORE when given.
+pub fn run_in(
+    server: &Server,
+    config: &std::path::Path,
+    args: &[&str],
+    env_key: bool,
+    store: Option<&str>,
+) -> Output {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_lnr"));
+    c.args(args)
+        .env_remove("LINEAR_API_KEY")
+        .env_remove("LNR_CREDENTIAL_STORE")
+        .env("XDG_CONFIG_HOME", config)
+        .env("XDG_CACHE_HOME", config.join("cache"))
+        .env("LNR_API_URL", &server.url)
+        .env("NO_PROXY", "127.0.0.1")
+        .stdin(Stdio::null());
+    if env_key {
+        c.env("LINEAR_API_KEY", "secret-test-key");
+    }
+    if let Some(store) = store {
+        c.env("LNR_CREDENTIAL_STORE", store);
+    }
+    c.output().unwrap()
 }
