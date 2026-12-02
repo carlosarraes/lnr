@@ -172,7 +172,10 @@ Canceled blockers and blockers that cannot be found still block.
 1. A native Linear blocked-by relation (an incoming `blocks` relation). The
    first 50 incoming relations of each candidate are checked. If there are
    more, the issue is treated as blocked, with an `unverified` blocker.
-2. A description gate: `after KEY-123` or `Build after KEY-123`. Matching is
+2. A description gate: `after KEY-123` or `Build after KEY-123`. Every
+   identifier after `after` on the same line is a gate, so
+   `Build after KEY-1 and KEY-2` (or `KEY-1, KEY-2`, `KEY-1 & KEY-2`) waits on
+   both. Identifiers before `after` or on other lines do not count. Matching is
    case-insensitive and the identifier can be from any team. `after` must
    start a word, so `thereafter` does not count. Gate states are looked up in
    batches of 80 identifiers.
