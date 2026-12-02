@@ -206,8 +206,9 @@ pub enum IssueCommand {
     ///
     /// An issue is excluded while any blocker is not completed (canceled still blocks):
     ///   - a native Linear blocked-by relation whose blocking issue is not completed
-    ///   - a description gate `after KEY-123` or `Build after KEY-123` (case-insensitive)
-    ///     whose issue is not completed or cannot be found
+    ///   - a description gate `after KEY-123` or `Build after KEY-123` (case-insensitive);
+    ///     every identifier after `after` on the same line is a gate (e.g. `KEY-1 and KEY-2`)
+    ///     and still blocks while that issue is not completed or cannot be found
     ///
     /// Paging applies to scanned candidates, so a page can hold fewer than --limit issues;
     /// meta.blocked lists excluded candidates and their blockers.
