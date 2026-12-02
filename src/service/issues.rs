@@ -16,6 +16,8 @@ pub struct IssueFilter {
     pub state: Option<String>,
     pub search: Option<String>,
     pub title: Option<String>,
+    /// Lower bound for `createdAt`, already in Linear's `DateTimeOrDuration` form.
+    pub created_since: Option<String>,
 }
 impl Service {
     pub(crate) async fn query(&self, op: &str, variables: Value) -> Result<Value> {
@@ -110,6 +112,9 @@ impl Service {
         }
         if let Some(title) = f.title {
             filter["title"] = json!({"containsIgnoreCase":title});
+        }
+        if let Some(since) = f.created_since {
+            filter["createdAt"] = json!({"gte":since});
         }
         Ok(filter)
     }
@@ -229,6 +234,98 @@ impl Service {
         crate::model::flatten_labels(&mut issue);
         crate::model::decode(issue)
     }
+}
+
+const CREATED_SINCE_FORMS: &str = "expected a duration such as 30m, 12h, 7d or 2w, an ISO 8601 \
+     date such as 2026-12-01, or a datetime with offset such as 2026-12-01T09:00:00-03:00";
+
+/// Convert a `--created-since` value into Linear's `DateTimeOrDuration`: `7d` becomes the
+/// negative ISO 8601 duration `-P7D` (seven days ago); dates and datetimes pass through.
+pub fn created_since(value: &str) -> std::result::Result<String, String> {
+    let value = value.trim();
+    let digits = value.bytes().take_while(u8::is_ascii_digit).count();
+    let duration = match (value[..digits].parse::<u32>(), &value[digits..]) {
+        (Ok(n), "m" | "M") if n > 0 => Some(format!("-PT{n}M")),
+        (Ok(n), "h" | "H") if n > 0 => Some(format!("-PT{n}H")),
+        (Ok(n), "d" | "D") if n > 0 => Some(format!("-P{n}D")),
+        (Ok(n), "w" | "W") if n > 0 => Some(format!("-P{n}W")),
+        _ => None,
+    };
+    match duration {
+        Some(duration) => Ok(duration),
+        None if iso_date_or_datetime(value) => Ok(value.to_owned()),
+        None => Err(CREATED_SINCE_FORMS.to_owned()),
+    }
+}
+
+/// `YYYY-MM-DD`, or that date followed by `THH:MM[:SS[.fff]]` and `Z` or `±HH:MM`.
+fn iso_date_or_datetime(s: &str) -> bool {
+    fn field(s: &str, len: usize, max: u32) -> Option<u32> {
+        (s.len() == len && s.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| s.parse().ok())
+            .flatten()
+            .filter(|n| *n <= max)
+    }
+    fn hours_minutes(s: &str) -> bool {
+        s.split_once(':')
+            .is_some_and(|(h, m)| field(h, 2, 23).is_some() && field(m, 2, 59).is_some())
+    }
+    let (date, time) = match s.split_once('T') {
+        Some((date, time)) => (date, Some(time)),
+        None => (s, None),
+    };
+    let mut parts = date.split('-');
+    let (Some(year), Some(month), Some(day), None) = (
+        parts.next().and_then(|y| field(y, 4, 9999)),
+        parts
+            .next()
+            .and_then(|m| field(m, 2, 12))
+            .filter(|m| *m > 0),
+        parts
+            .next()
+            .and_then(|d| field(d, 2, 31))
+            .filter(|d| *d > 0),
+        parts.next(),
+    ) else {
+        return false;
+    };
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    if day > days {
+        return false;
+    }
+    let Some(time) = time else { return true };
+    let (clock, offset) = match time.strip_suffix('Z') {
+        Some(clock) => (clock, None),
+        None => match time.rfind(['+', '-']) {
+            Some(at) => (&time[..at], Some(&time[at + 1..])),
+            None => return false,
+        },
+    };
+    if offset.is_some_and(|o| !hours_minutes(o)) {
+        return false;
+    }
+    let (hm, seconds) = match clock.get(5..) {
+        Some("") => (clock, None),
+        Some(rest) => match rest.strip_prefix(':') {
+            Some(seconds) => (&clock[..5], Some(seconds)),
+            None => return false,
+        },
+        None => return false,
+    };
+    hours_minutes(hm)
+        && seconds.is_none_or(|sec| {
+            let (whole, fraction) = sec.split_once('.').unwrap_or((sec, "0"));
+            field(whole, 2, 59).is_some()
+                && !fraction.is_empty()
+                && fraction.len() <= 9
+                && fraction.bytes().all(|b| b.is_ascii_digit())
+        })
 }
 
 const STATE_TYPES: [&str; 6] = [

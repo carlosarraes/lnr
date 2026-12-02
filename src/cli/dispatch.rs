@@ -515,6 +515,7 @@ impl From<args::Filters> for crate::service::issues::IssueFilter {
             state: f.state,
             search: f.search,
             title: f.title,
+            created_since: f.created_since,
         }
     }
 }

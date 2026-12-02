@@ -180,6 +180,10 @@ pub struct Filters {
     #[arg(long)]
     /// Case-insensitive title-only contains filter; combines with --search
     pub title: Option<String>,
+    #[arg(long, value_name = "WHEN", value_parser = crate::service::issues::created_since)]
+    /// Created at or after WHEN: a duration ago (30m, 12h, 7d, 2w), an ISO 8601 date
+    /// (2026-12-01), or a datetime with offset (2026-12-01T09:00:00-03:00)
+    pub created_since: Option<String>,
 }
 #[derive(Debug, Subcommand)]
 pub enum IssueCommand {

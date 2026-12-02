@@ -285,3 +285,85 @@ fn unknown_or_empty_state_type_prefix_is_rejected_without_network() {
     }
     assert_eq!(s.count(), 0);
 }
+
+#[test]
+fn created_since_duration_combines_with_team_and_state() {
+    for (when, sent) in [
+        ("7d", "-P7D"),
+        ("30m", "-PT30M"),
+        ("12h", "-PT12H"),
+        ("2w", "-P2W"),
+    ] {
+        let s = Server::new(vec![(
+            200,
+            json!({"data":{"issues":page(json!([]),false,None)}}),
+        )]);
+        let o = s.run(&[
+            "issue",
+            "list",
+            "--team",
+            "00000000-0000-0000-0000-000000000001",
+            "--state",
+            "started",
+            "--created-since",
+            when,
+            "--all",
+        ]);
+        assert!(o.status.success(), "{:?}", value(&o));
+        let r = s.requests.lock().unwrap();
+        assert_eq!(
+            r[0]["variables"]["filter"],
+            json!({"team":{"id":{"eq":"00000000-0000-0000-0000-000000000001"}},"state":{"type":{"eq":"started"}},"createdAt":{"gte":sent}})
+        );
+    }
+}
+
+#[test]
+fn created_since_accepts_iso_dates_on_search_and_ready() {
+    for (args, when) in [
+        (vec!["issue", "search", "timeout"], "2026-12-01"),
+        (vec!["issue", "ready"], "2026-12-01T09:00:00-03:00"),
+        (vec!["issue", "list"], "2024-02-29T09:00Z"),
+    ] {
+        let s = Server::new(vec![(
+            200,
+            json!({"data":{"issues":page(json!([]),false,None)}}),
+        )]);
+        let mut args = args.clone();
+        args.extend(["--created-since", when]);
+        let o = s.run(&args);
+        assert!(o.status.success(), "{args:?}: {:?}", value(&o));
+        let r = s.requests.lock().unwrap();
+        assert_eq!(
+            r[0]["variables"]["filter"]["createdAt"],
+            json!({"gte":when})
+        );
+    }
+}
+
+#[test]
+fn bad_created_since_is_a_usage_error_without_network() {
+    for when in [
+        "7",
+        "d",
+        "0d",
+        "7y",
+        "yesterday",
+        "2026-13-01",
+        "2026-02-30",
+        "2026-12-01T25:00:00Z",
+        "2026-12-01T09:00:00",
+    ] {
+        let s = Server::new(vec![]);
+        let o = s.run(&["issue", "list", "--created-since", when, "--json"]);
+        assert_eq!(o.status.code(), Some(2), "{when}");
+        let v = value(&o);
+        assert_eq!(v["error"]["code"], "invalid_input", "{when}");
+        let message = v["error"]["message"].as_str().unwrap();
+        assert!(
+            message.contains("7d") && message.contains("2026-12-01"),
+            "{message}"
+        );
+        assert_eq!(s.count(), 0, "{when}");
+    }
+}
