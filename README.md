@@ -53,6 +53,7 @@ codes without authentication. Only `auth login` requires browser authorization.
 lnr issue list --team ENG --search timeout --limit 20 --json
 lnr issue search timeout --team ENG --json # Shorthand for issue list --search
 lnr issue list --project appraiser --title inconclusive --json
+lnr issue list --team ENG --created-since 7d --json # Created in the last 7 days
 lnr issue view ENG-123 --json # Includes relations and all comments, newest last
 lnr issue get ENG-123 --json # Alias of issue view
 lnr issue view ENG-123 --no-comments --json
@@ -81,6 +82,43 @@ issue content; `lnr issue search TEXT` is shorthand for `issue list --search TEX
 prefix/slug. Comment add/edit support repeatable `--mention NAME`, prepend the
 resolved profile URLs, and report `mentioned_users`. Notification delivery is
 unverified.
+
+`--created-since WHEN` on `issue list`, `issue search`, `issue ready` and
+`project issues` keeps issues created at or after WHEN. WHEN is a duration ago
+(`30m`, `12h`, `7d`, `2w`), an ISO 8601 date (`2026-12-01`), or a datetime with
+offset (`2026-12-01T09:00:00-03:00`). Linear applies it server-side, so it
+combines with the other filters, `--limit` and `--all`. Any other value exits 2
+before a request is sent.
+
+### JSON output
+
+Every command that returns issues uses the same envelope and issue object:
+
+- `issue create`, `issue update`, `issue view`/`get`: `data` is one issue object.
+- `issue list`, `issue search`, `issue ready`, `project issues`: `data` is an
+  array of issue objects, with no `nodes` or `issues` wrapper, and `meta.page`
+  holds `end_cursor`, `has_more` and `complete`.
+- Each issue object has the keys `id`, `identifier`, `title`, `description`,
+  `url`, `priority`, `state {id,name,type}`, `team {id,key,name}`,
+  `assignee {id,name}`, `project {id,name}`, `parent {id,identifier,title}`,
+  `branch_name`, `creator {id,name}`, `created_at` and `updated_at`. Absent
+  values are `null`, never missing keys. `issue view` adds `labels`,
+  `relations` and (unless `--no-comments`) `comments`.
+- `meta.identifiers` lists the identifiers in `data`, in order: one for
+  single-issue commands, the whole page for lists.
+
+```sh
+lnr issue create --team ENG --title 'Fix timeout' --json
+# {"schema_version":1,"data":{"id":"…","identifier":"ENG-1","title":"Fix timeout",…},
+#  "meta":{"identifiers":["ENG-1"]}}
+lnr issue search timeout --json
+# {"schema_version":1,"data":[{"id":"…","identifier":"ENG-1",…},{"id":"…","identifier":"ENG-7",…}],
+#  "meta":{"complete":true,"page":{"end_cursor":null,"has_more":false,"complete":true},
+#          "identifiers":["ENG-1","ENG-7"]}}
+lnr issue list --team ENG --json | jq -r '.meta.identifiers[]' # Works for every command above
+```
+
+`lnr schema` publishes the same contract under `issue_json`.
 
 A missing issue exits 4 and names the active credential's workspace and its
 source (`LINEAR_API_KEY` or the stored workspace in `config.toml`), never the

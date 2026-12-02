@@ -8,6 +8,11 @@ and `meta`. Errors also contain `error.code`, `message`, `retryable`, and
 Do not treat HTTP 200 as proof of success; the CLI checks GraphQL errors and
 mutation success values. Use process exit status before consuming the result.
 
+Issue commands share one shape (see README "JSON output"): create, update and view
+put one issue object in `data`; list, search, ready and project issues put an array
+there. Every issue object carries the same keys, and `meta.identifiers` lists the
+identifiers in `data` in order.
+
 `--output text` explicitly selects readable output. Help/version and bare `lnr`
 are informational text with exit 0. OAuth login prints a browser authorization URL
 on stderr and waits for approval; other commands do not prompt.
@@ -96,6 +101,9 @@ even if older configuration has no default. `auth default SLUG` changes it.
 - `issue list`: filters for team, assignee, project, state, title, and searchable content.
   `--title TEXT` matches only titles with a case-insensitive contains filter.
   `--search TEXT` retains full-text content search; both filters can be combined.
+  `--created-since WHEN` (also on `issue search`, `issue ready`, `project issues`) sends
+  `createdAt: {gte: WHEN}`; durations `30m`, `12h`, `7d`, `2w` become `-PT30M`, `-PT12H`,
+  `-P7D`, `-P2W`, and ISO 8601 dates or offset datetimes pass through unchanged.
 - `issue view REF`: issue details, relations, and all comments, oldest first and newest last.
   `--no-comments` omits discussion only. Issue identifiers such as `ENG-123` work directly.
   Comment pagination is automatic; `meta.collections.comments` reports completeness.
