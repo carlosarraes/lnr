@@ -119,22 +119,31 @@ impl Service {
     }
 }
 
-/// Identifiers following `after ` or `Build after ` (case-insensitive), uppercased, in order.
+/// Identifiers following a word-bounded `after ` (case-insensitive) up to the end of
+/// that line, uppercased, deduped, in order. `after A and B, C & D` yields all four.
 pub fn description_gates(text: &str) -> Vec<String> {
     let lower = text.to_ascii_lowercase();
+    let bytes = text.as_bytes();
     let mut gates: Vec<String> = vec![];
     let mut from = 0;
     while let Some(at) = lower[from..].find("after ") {
         let start = from + at;
         from = start + "after ".len();
-        if start > 0 && lower.as_bytes()[start - 1].is_ascii_alphanumeric() {
+        if start > 0 && bytes[start - 1].is_ascii_alphanumeric() {
             continue;
         }
-        if let Some(id) = identifier(&text[from..])
-            && !gates.contains(&id)
-        {
-            gates.push(id);
+        let end = text[from..].find('\n').map_or(text.len(), |n| from + n);
+        for i in from..end {
+            let word_start = bytes[i].is_ascii_alphabetic()
+                && (i == from || !bytes[i - 1].is_ascii_alphanumeric());
+            if word_start
+                && let Some(id) = identifier(&text[i..end])
+                && !gates.contains(&id)
+            {
+                gates.push(id);
+            }
         }
+        from = end;
     }
     gates
 }

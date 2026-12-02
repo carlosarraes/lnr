@@ -27,7 +27,7 @@ fn ready_drops_issues_with_unfinished_relations_or_gates() {
     let issues = json!([
         candidate("ENG-10", "No gates here", json!([])),
         candidate("ENG-11", "", json!([["blocks", "ENG-1", "started"]])),
-        candidate("ENG-12", "Build after ABC-1 lands", json!([])),
+        candidate("ENG-12", "Build after ABC-1 and ABC-9", json!([])),
         candidate(
             "ENG-13",
             "build AFTER abc-2, then after ENG-3.",
@@ -78,6 +78,10 @@ fn ready_drops_issues_with_unfinished_relations_or_gates() {
             "ENG-12",
             json!({"identifier":"ABC-1","source":"description","state":"started"})
         )
+    );
+    assert_eq!(
+        v["meta"]["blocked"][1]["blockers"][1],
+        json!({"identifier":"ABC-9","source":"description","state":null})
     );
     assert_eq!(blocked[2].1["state"], Value::Null);
     assert_eq!(blocked[3].1["state"], "canceled");
@@ -152,4 +156,35 @@ fn ready_state_names_require_team() {
     let o = s.run(&["issue", "ready", "--state", "In Review"]);
     assert_eq!(o.status.code(), Some(2));
     assert_eq!(s.count(), 0);
+}
+
+#[test]
+fn description_gates_reads_every_card_on_a_gate_line() {
+    use lnr::service::ready::description_gates;
+    let cases: &[(&str, &[&str])] = &[
+        (
+            "Build after MON-16762 and MON-16758",
+            &["MON-16762", "MON-16758"],
+        ),
+        ("Build after ABC-1 lands", &["ABC-1"]),
+        ("after MON-1, MON-2", &["MON-1", "MON-2"]),
+        (
+            "after MON-1, MON-2, and MON-3",
+            &["MON-1", "MON-2", "MON-3"],
+        ),
+        ("after MON-1 & MON-2", &["MON-1", "MON-2"]),
+        ("Construir after MON-1 e MON-2", &["MON-1", "MON-2"]),
+        ("BUILD AFTER mon-1 AND Abc-2", &["MON-1", "ABC-2"]),
+        ("after MON-1 and MON-1, MON-2", &["MON-1", "MON-2"]),
+        ("build AFTER abc-2, then after ENG-3.", &["ABC-2", "ENG-3"]),
+        ("See MON-1 after MON-2", &["MON-2"]),
+        (
+            "Build after MON-1 and MON-2\nMentions MON-9\nthen after ENG-3",
+            &["MON-1", "MON-2", "ENG-3"],
+        ),
+        ("Thereafter ABC-1 and ABC-2", &[]),
+    ];
+    for (text, want) in cases {
+        assert_eq!(description_gates(text), *want, "{text:?}");
+    }
 }
