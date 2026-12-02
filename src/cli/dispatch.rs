@@ -334,20 +334,23 @@ async fn run(
         } => service
             .inspect_issue(&reference, !no_comments)
             .await
-            .map(crate::service::page::Reply::into_json),
+            .map(crate::service::page::Reply::into_json)
+            .map(crate::service::page::Reply::with_identifiers),
         Command::Issue {
             command:
                 args::IssueCommand::List { filter, page } | args::IssueCommand::Search { filter, page },
         } => service
             .list_issues(filter.into(), page.into())
             .await
-            .map(crate::service::page::Reply::into_json),
+            .map(crate::service::page::Reply::into_json)
+            .map(crate::service::page::Reply::with_identifiers),
         Command::Issue {
             command: args::IssueCommand::Ready { filter, page },
         } => service
             .ready_issues(filter.into(), page.into())
             .await
-            .map(crate::service::page::Reply::into_json),
+            .map(crate::service::page::Reply::into_json)
+            .map(crate::service::page::Reply::with_identifiers),
         Command::Issue {
             command:
                 args::IssueCommand::Create {
@@ -359,7 +362,8 @@ async fn run(
         } => service
             .create_issue(&team, title, write_fields(fields, None)?)
             .await
-            .map(crate::service::page::Reply::data),
+            .map(crate::service::page::Reply::data)
+            .map(crate::service::page::Reply::with_identifiers),
         Command::Issue {
             command:
                 args::IssueCommand::Update {
@@ -371,7 +375,8 @@ async fn run(
         } => service
             .update_issue(&reference, write_fields(fields, title)?)
             .await
-            .map(crate::service::page::Reply::data),
+            .map(crate::service::page::Reply::data)
+            .map(crate::service::page::Reply::with_identifiers),
         Command::Issue {
             command: args::IssueCommand::Comments { reference, page },
         } => service
@@ -469,7 +474,8 @@ async fn run(
             } => service
                 .project_issues(&reference, filter.into(), page.into())
                 .await
-                .map(crate::service::page::Reply::into_json),
+                .map(crate::service::page::Reply::into_json)
+                .map(crate::service::page::Reply::with_identifiers),
         },
         Command::Team { command } => catalog(service, "team", command).await,
         Command::User { command } => catalog(service, "user", command).await,

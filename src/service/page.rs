@@ -41,6 +41,20 @@ impl Reply {
             meta: json!({}),
         }
     }
+    /// Record `meta.identifiers`: the identifier of each issue in `data`, in order, so
+    /// scripts read identifiers the same way from single-issue and list replies.
+    pub fn with_identifiers(mut self) -> Self {
+        let issues = match &self.data {
+            Value::Array(items) => items.iter().collect(),
+            issue => vec![issue],
+        };
+        let identifiers: Vec<Value> = issues.iter().map(|i| i["identifier"].clone()).collect();
+        if !self.meta.is_object() {
+            self.meta = json!({});
+        }
+        self.meta["identifiers"] = identifiers.into();
+        self
+    }
     pub fn decode<T: DeserializeOwned>(self) -> Result<Reply<T>> {
         match model::decode(self.data.clone()) {
             Ok(data) => Ok(Reply {

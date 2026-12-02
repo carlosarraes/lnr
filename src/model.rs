@@ -38,6 +38,10 @@ pub struct Issue {
     pub branch_name: Option<String>,
     #[serde(default)]
     pub creator: Option<Entity>,
+    #[serde(default, alias = "createdAt")]
+    pub created_at: Option<String>,
+    #[serde(default, alias = "updatedAt")]
+    pub updated_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub labels: Option<Vec<Entity>>,
 }

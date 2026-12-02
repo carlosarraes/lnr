@@ -35,6 +35,10 @@ struct ResponseMeta {
     page: Option<PageSchema>,
     #[serde(skip_serializing_if = "Option::is_none")]
     collections: Option<BTreeMap<String, PageSchema>>,
+    /// Identifiers of the issues in `data`, in order; present on issue create, update,
+    /// view/get, list, search, ready and project issues
+    #[serde(skip_serializing_if = "Option::is_none")]
+    identifiers: Option<Vec<Option<String>>>,
 }
 #[derive(Serialize, JsonSchema)]
 struct CatalogEntity {
@@ -67,8 +71,24 @@ pub fn command_schema() -> Value {
     json!({"commands":commands,"output_schema":envelope::<Value>(),"outputs":outputs,"error_output_schema":envelope::<Value>(),
  "entities":{"issue":schemars::schema_for!(model::Issue),"issue_context":schemars::schema_for!(model::IssueContext),"project":schemars::schema_for!(model::Project),"comment":schemars::schema_for!(model::Comment),"relation":schemars::schema_for!(model::Relation)},
  "exit_codes":{"0":"success","2":"invalid_input","3":"authentication","4":"not_found","5":"ambiguous","6":"rate_limited","7":"network","8":"api_or_uncertain_mutation","9":"io_or_configuration"},
+ "issue_json":issue_json(),
  "pagination":{"default_limit":50,"max_limit":250,"context_default_limit":20,"context_max_limit":100},"output":{"piped":"json","terminal":"text","schema_version":1},
  "partial_failures":"Partial data can omit unavailable fields; error_output_schema applies when exit status is nonzero. Collection metadata marks unavailable or incomplete collections."})
+}
+/// The one JSON shape shared by every command that returns issues.
+fn issue_json() -> Value {
+    let keys: Vec<String> = super::render::schema_fields::<model::Issue>()
+        .into_iter()
+        .filter(|k| k != "labels")
+        .collect();
+    json!({
+        "single":{"commands":["lnr issue create","lnr issue update","lnr issue view","lnr issue get"],"data":"one issue object"},
+        "list":{"commands":["lnr issue list","lnr issue search","lnr issue ready","lnr project issues"],"data":"array of issue objects; no nodes or issues wrapper"},
+        "issue_keys":keys,
+        "view_extra_keys":["labels","comments","relations"],
+        "identifiers":"meta.identifiers lists data[].identifier (or data.identifier) in order on every command above",
+        "page":"list commands keep meta.page {end_cursor, has_more, complete}"
+    })
 }
 fn output_name(path: &str) -> &'static str {
     match path {
