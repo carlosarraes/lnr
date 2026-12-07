@@ -11,6 +11,45 @@ pub struct Entity {
     #[serde(default, rename = "type")]
     pub kind: Option<String>,
 }
+/// A Linear user in issue and comment output. `name` is the user's display name,
+/// or Linear's full name when the display name is empty (some workspaces set the
+/// full name to the email). `key` and `type` are always null; they keep the
+/// keys every entity object carries.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct User {
+    pub id: String,
+    pub name: Option<String>,
+    pub key: Option<String>,
+    #[serde(rename = "type")]
+    pub kind: Option<String>,
+    pub email: Option<String>,
+}
+impl<'de> Deserialize<'de> for User {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Raw {
+            id: String,
+            #[serde(default)]
+            name: Option<String>,
+            #[serde(default, alias = "displayName")]
+            display_name: Option<String>,
+            #[serde(default)]
+            email: Option<String>,
+        }
+        let raw = Raw::deserialize(deserializer)?;
+        let name = raw
+            .display_name
+            .filter(|n| !n.trim().is_empty())
+            .or(raw.name);
+        Ok(Self {
+            id: raw.id,
+            name,
+            key: None,
+            kind: None,
+            email: raw.email,
+        })
+    }
+}
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Issue {
     pub id: String,
@@ -29,7 +68,7 @@ pub struct Issue {
     #[serde(default)]
     pub team: Option<Entity>,
     #[serde(default)]
-    pub assignee: Option<Entity>,
+    pub assignee: Option<User>,
     #[serde(default)]
     pub project: Option<Entity>,
     #[serde(default)]
@@ -37,7 +76,7 @@ pub struct Issue {
     #[serde(default, alias = "branchName")]
     pub branch_name: Option<String>,
     #[serde(default)]
-    pub creator: Option<Entity>,
+    pub creator: Option<User>,
     #[serde(default, alias = "createdAt")]
     pub created_at: Option<String>,
     #[serde(default, alias = "updatedAt")]
@@ -80,7 +119,7 @@ pub struct Comment {
     #[serde(default, alias = "createdAt")]
     pub created_at: Option<String>,
     #[serde(default)]
-    pub user: Option<Entity>,
+    pub user: Option<User>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mentioned_users: Vec<MentionedUser>,
 }

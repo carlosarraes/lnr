@@ -86,6 +86,8 @@ fn issue_json() -> Value {
         "list":{"commands":["lnr issue list","lnr issue search","lnr issue ready","lnr project issues"],"data":"array of issue objects; no nodes or issues wrapper"},
         "issue_keys":keys,
         "view_extra_keys":["labels","comments","relations"],
+        "user_keys":super::render::schema_fields::<model::User>(),
+        "users":"assignee, creator and comments[].user: name is the display name, or the full name when the display name is empty; email is null when absent",
         "identifiers":"meta.identifiers lists data[].identifier (or data.identifier) in order on every command above",
         "page":"list commands keep meta.page {end_cursor, has_more, complete}"
     })
