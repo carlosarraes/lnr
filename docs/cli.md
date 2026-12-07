@@ -12,6 +12,9 @@ Issue commands share one shape (see README "JSON output"): create, update and vi
 put one issue object in `data`; list, search, ready and project issues put an array
 there. Every issue object carries the same keys, and `meta.identifiers` lists the
 identifiers in `data` in order.
+`assignee`, `creator` and comment `user` objects are `{id, name, email, key, type}`,
+where `name` is the display name (the full name when the display name is empty) and
+`email` is null when absent; `key` and `type` are always null for users.
 
 `--output text` explicitly selects readable output. Help/version and bare `lnr`
 are informational text with exit 0. OAuth login prints a browser authorization URL

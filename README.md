@@ -100,10 +100,14 @@ Every command that returns issues uses the same envelope and issue object:
   holds `end_cursor`, `has_more` and `complete`.
 - Each issue object has the keys `id`, `identifier`, `title`, `description`,
   `url`, `priority`, `state {id,name,type}`, `team {id,key,name}`,
-  `assignee {id,name}`, `project {id,name}`, `parent {id,identifier,title}`,
-  `branch_name`, `creator {id,name}`, `created_at` and `updated_at`. Absent
+  `assignee`, `project {id,name}`, `parent {id,identifier,title}`,
+  `branch_name`, `creator`, `created_at` and `updated_at`. Absent
   values are `null`, never missing keys. `issue view` adds `labels`,
   `relations` and (unless `--no-comments`) `comments`.
+- `assignee`, `creator` and each comment's `user` are user objects
+  `{id,name,email,key,type}`: `name` is the user's display name, or the full
+  name when the display name is empty, and `email` is `null` when Linear omits
+  it. State, team and project objects have no `email` key.
 - `meta.identifiers` lists the identifiers in `data`, in order: one for
   single-issue commands, the whole page for lists.
 
